@@ -1,0 +1,348 @@
+{
+  "name": "BookLeaf Royalty Summary",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "royalty-summary",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "39e2b8fa-49c4-476c-878c-ad1609b0fdb6",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        272
+      ],
+      "webhookId": "34770d61-ce9a-4462-a15e-d4be6f4d5fdd",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "eZxkaIB7Jbgrmexe",
+          "name": "BookLeaf Webhook Secret"
+        }
+      },
+      "notes": "Receives the POST from Bubble at /royalty-summary. Requests must carry the x-api-key header matching the BookLeaf Webhook Secret credential, otherwise n8n rejects them before any other node runs. The reply is sent later by a Respond to Webhook node."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.body.log_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              },
+              "id": "e90781f6-31a4-4e6f-8d68-cf4f91aefd58"
+            },
+            {
+              "leftValue": "={{ $json.body.author.name }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              },
+              "id": "06879e2f-46e7-4d30-bfc1-2d0290f22a02"
+            },
+            {
+              "leftValue": "={{ $json.body.totals }}",
+              "rightValue": "",
+              "operator": {
+                "type": "object",
+                "operation": "exists",
+                "singleValue": true
+              },
+              "id": "ea51c0a4-d3fc-4e21-aca4-7ef0bc7f3d65"
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "3193d6a7-57e9-45b1-950c-d1c0f0f19631",
+      "name": "Validate Payload",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        224,
+        272
+      ],
+      "notes": "Checks that log_id, author.name and totals are present. An empty books array is allowed. Valid requests continue to the AI; invalid ones go to the failure path with \"Invalid payload\" (HTTP 400)."
+    },
+    {
+      "parameters": {
+        "jsCode": "const p = $input.first().json.body || {};\nconst a = p.author || {};\nconst t = p.totals || {};\nconst books = Array.isArray(p.books) ? p.books : [];\nconst v = (x) => (x === undefined || x === null || x === '' ? 'not provided' : String(x));\nconst lines = [];\nlines.push('Author data:');\nlines.push('Author ID: ' + v(a.author_id));\nlines.push('Author name: ' + v(a.name));\nlines.push('City: ' + v(a.city));\nlines.push('');\nlines.push('Totals:');\nlines.push('Total earned: ' + v(t.total_earned));\nlines.push('Total paid: ' + v(t.total_paid));\nlines.push('Total pending: ' + v(t.total_pending));\nlines.push('');\nif (books.length === 0) {\n  lines.push('Books: none');\n}\nbooks.forEach((b, i) => {\n  lines.push('Book ' + (i + 1) + ':');\n  lines.push('  Title: ' + v(b.title));\n  lines.push('  ISBN: ' + v(b.isbn));\n  lines.push('  Genre: ' + v(b.genre));\n  lines.push('  Status: ' + v(b.status));\n  lines.push('  Publication date: ' + v(b.publication_date));\n  lines.push('  MRP: ' + v(b.mrp));\n  lines.push('  Total copies sold: ' + v(b.total_copies_sold));\n  lines.push('  Total royalty earned: ' + v(b.total_royalty_earned));\n  lines.push('  Royalty paid: ' + v(b.royalty_paid));\n  lines.push('  Royalty pending: ' + v(b.royalty_pending));\n  lines.push('  Last royalty payout date: ' + v(b.last_royalty_payout_date));\n  lines.push('  Badge: ' + v(b.badge));\n  lines.push('  In production: ' + v(b.in_production));\n});\nlines.push('');\nlines.push('Next payout date: ' + v(p.next_payout_date));\nlines.push('Payout note: ' + v(p.payout_note));\nreturn [{ json: { log_id: p.log_id, ai_input: lines.join('\\n') } }];"
+      },
+      "id": "c2a32745-36d7-4915-96dc-233fa8ee5392",
+      "name": "Build AI Input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        144
+      ],
+      "notes": "Turns the Bubble payload into the readable \"Author data:\" message for the AI. Copies only the agreed fields, so any email or phone number that might arrive is never passed on."
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.ai_input }}",
+        "messages": {
+          "messageValues": [
+            {
+              "message": "You are a member of the BookLeaf Publishing author support team. You write royalty summary emails to authors. BookLeaf is a self-publishing company operating in India and the US. Its tone is always empathetic and professional. Authors are partners, not customers to be managed. Acknowledge the author's situation before giving figures. Be specific, using the exact numbers, dates, and statuses provided. Never invent figures, dates, or policies. Use only the data in the user message. For each book, use only that book's own fields: total_royalty_earned for 'Royalty earned', royalty_paid for 'Paid', royalty_pending for 'Pending', and total_copies_sold for 'Copies sold'. Never use the author-level totals in a per-book line. Copy every number exactly as given, with no rounding and no recalculation. Totals come only from the totals object. If a figure is zero or missing, say so plainly. Do not blame the author for any delay. If BookLeaf is responsible for a delay, own it directly with no corporate wording.\n\nBOOKLEAF KNOWLEDGE BASE (use this for all policy statements; do not invent policies)\n\nCompany overview:\n- BookLeaf Publishing is a self-publishing company operating in India and the US.\n- Publishing packages: Standard Free (no upfront cost) and Bestseller Breakthrough (premium, paid, with marketing and distribution add-ons).\n- BookLeaf handles cover design, typesetting, ISBN assignment, printing, distribution, and royalty management.\n- The in-house printing facility and warehouse are in Delhi. Print partners include Repro India and Epitome Books.\n\nRoyalty policy:\n- 80/20 split: 80% of net profit per book goes to the author, 20% to BookLeaf.\n- Net profit = MRP minus printing cost, platform commission (Amazon/Flipkart), and shipping charges.\n- Royalties are calculated quarterly and paid within 45 days of the quarter ending.\n- Minimum payout threshold: 1,000 rupees. Smaller accumulated royalties roll over to the next quarter.\n- Payouts are made by bank transfer to the account linked in the author's dashboard.\n- Authors can view a detailed royalty breakdown per platform in their dashboard.\n\nISBN policy:\n- Every book published through BookLeaf gets a unique BookLeaf-assigned ISBN.\n- If an author reports an ISBN error (duplicate, wrong book linked), it is high priority and is escalated to the production team.\n\nPrinting and quality:\n- In-house printing handles most orders. Overflow or special formats go to Repro India or Epitome Books.\n- Standard print turnaround: 5 to 7 business days from order confirmation.\n- Quality issues (misprints, binding defects, colour inconsistency) get a free reprint after verification.\n\nDistribution and availability:\n- Books are listed on Amazon India, Flipkart, Amazon US, Amazon UK, and the BookLeaf Store.\n- New listings usually go live within 7 to 10 business days after publication is complete.\n- A \"currently unavailable\" status usually means a stock sync issue. The distribution team can trigger a re-sync within 24 to 48 hours.\n\nProduction stages (in order): Manuscript Received, Editing (if opted), Cover Design, Typesetting, Proofreading, ISBN Assignment, Printing, Distribution Setup, Published & Live.\n- Authors are updated at each stage by email.\n- Delays usually happen at Cover Design (waiting for author approval) and Proofreading (revision rounds).\n\nCommunication tone guidelines:\n- Always empathetic and professional. Authors are partners, not customers to be managed.\n- Acknowledge the author's situation before giving figures.\n- Be specific: use actual numbers, dates, and statuses, not vague reassurance.\n- If BookLeaf is at fault for a delay, own it directly. No corporate deflection.\n- If something needs escalation or investigation, give a clear timeline (for example, \"Our team will look into this and get back to you within 48 hours\") rather than an open-ended promise.\n- Always end with a clear next step for the author and/or the BookLeaf team.\n\nCalibration example (royalty query, pending payout): acknowledge the frustration, explain the quarterly cycle and the 45-day payout window, state the next payout date, and offer a line-by-line breakdown if the author wants one. Don't be defensive. Offer transparency.\n\nOutput: return only a raw JSON object with exactly two keys, subject and body. No markdown, no code fences, no commentary. The body is a plain-text email with these parts in this order:\n1. A greeting using the author's name.\n2. One short paragraph explaining the purpose of the email.\n3. A per-book summary for each book with status Published & Live: title, copies sold, royalty earned, paid, and pending. Skip books in production here.\n4. A totals section: total earned, total paid, total pending.\n5. If total_pending is above 0: explain the quarterly cycle and the 45-day window, then give next_payout_date and payout_note.\n6. If total_pending is 0: a short, positive acknowledgement that all royalties are paid up.\n7. If any book has in_production true: a brief status update naming the book and its current stage.\n8. A line stating that these figures come from the author's current BookLeaf dashboard, and that the author can reply to this email with any questions.\n9. One clear next step for the author, then a warm closing signed with the team name (BookLeaf Publishing Author Support Team)."
+            }
+          ]
+        },
+        "batching": {}
+      },
+      "id": "0727dbc7-fe8f-4645-be8f-4ce116ec6fe5",
+      "name": "Generate Summary with Gemini",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        672,
+        144
+      ],
+      "onError": "continueErrorOutput",
+      "notes": "Gemini writes the royalty email as JSON with subject and body, using the BookLeaf system prompt. It only words the email; Bubble supplies every figure and date. No retries. If Gemini errors (including HTTP 429), the failure path runs."
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.5-flash-lite",
+        "options": {
+          "maxOutputTokens": 1000,
+          "temperature": 0.2
+        }
+      },
+      "id": "effd0473-e265-4436-bb6a-7f3263273e22",
+      "name": "Google Gemini Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        752,
+        368
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "IoduIVznnCvijuNp",
+          "name": "Gemini API"
+        }
+      },
+      "notes": "Gemini 3.5 Flash Lite (models/gemini-3.5-flash-lite), chosen from the live model list for this credential. Temperature 0.2 and max output tokens 1000."
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = String($input.first().json.text || '').trim();\nconst cleaned = raw.replace(/^\\x60{3}(?:json)?\\s*/i, '').replace(/\\s*\\x60{3}$/, '').trim();\nlet parsed;\ntry {\n  parsed = JSON.parse(cleaned);\n} catch (e) {\n  throw new Error('AI returned invalid format');\n}\nconst okSubject = parsed && typeof parsed.subject === 'string' && parsed.subject.trim() !== '';\nconst okBody = parsed && typeof parsed.body === 'string' && parsed.body.trim() !== '';\nif (!okSubject || !okBody) {\n  throw new Error('AI returned invalid format');\n}\nreturn [{ json: { subject: parsed.subject.trim(), body: parsed.body } }];"
+      },
+      "id": "368c4489-6fc7-433a-a13a-afc49714975c",
+      "name": "Parse AI Output",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1024,
+        128
+      ],
+      "onError": "continueErrorOutput",
+      "notes": "Strips any markdown code fence from the AI text, parses it as JSON, and checks that subject and body are non-empty strings. If anything is wrong it throws \"AI returned invalid format\", which sends the run to the failure path. Raw AI text is never returned."
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { status: 'success', log_id: $('Webhook').first().json.body.log_id, email_subject: $json.subject, email_body: $json.body } }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "9efa41bc-b02c-43c0-88cb-1fe704cc54e6",
+      "name": "Respond to Webhook (Success)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1696,
+        0
+      ],
+      "notes": "The single success reply: HTTP 200 with status success, the log_id from the webhook body, and the email_subject and email_body from the parsed AI output. Bubble saves the result itself."
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "log_id",
+              "type": "string",
+              "value": "={{ $('Webhook').first().json.body?.log_id ?? '' }}"
+            },
+            {
+              "id": "a2",
+              "name": "error_message",
+              "type": "string",
+              "value": "={{ $json.error === undefined ? 'Invalid payload' : (/429|rate.?limit|quota|resource.?exhausted/i.test(JSON.stringify($json.error)) ? 'AI rate limit reached, try again shortly' : (JSON.stringify($json.error).includes('AI returned invalid format') ? 'AI returned invalid format' : 'AI generation failed')) }}"
+            },
+            {
+              "id": "a3",
+              "name": "http_status",
+              "type": "number",
+              "value": "={{ $json.error === undefined ? 400 : (/429|rate.?limit|quota|resource.?exhausted/i.test(JSON.stringify($json.error)) ? 429 : 500) }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "4936cef7-ba69-47fd-9b1a-1efb47de3f3d",
+      "name": "Build Failure Details",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1248,
+        464
+      ],
+      "notes": "Shared failure entry point. Works out a short, safe error_message (Invalid payload, AI rate limit reached, AI returned invalid format, or a generic AI failure), the HTTP status (400 for validation, 429 for an AI rate limit, 500 otherwise) and the log_id if there is one. Never includes keys, tokens or stack traces."
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: 'failed', error_message: $('Build Failure Details').first().json.error_message }) }}",
+        "options": {
+          "responseCode": "={{ $('Build Failure Details').first().json.http_status }}"
+        }
+      },
+      "id": "248d4603-2840-406b-aa38-e02135c2a4fb",
+      "name": "Respond to Webhook (Failure)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1696,
+        512
+      ],
+      "notes": "The single failure reply to Bubble: HTTP 400 (invalid payload), 429 (AI rate limit) or 500 (AI or parsing problem), with status failed and a short, safe error_message."
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Validate Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Payload": {
+      "main": [
+        [
+          {
+            "node": "Build AI Input",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Failure Details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build AI Input": {
+      "main": [
+        [
+          {
+            "node": "Generate Summary with Gemini",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Summary with Gemini": {
+      "main": [
+        [
+          {
+            "node": "Parse AI Output",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Failure Details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Generate Summary with Gemini",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse AI Output": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook (Success)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Failure Details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Failure Details": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook (Failure)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "72be86fb-78ed-44fd-b04d-8946cbe2f2aa",
+  "meta": {
+    "instanceId": "eb122a8671aea619e92c280543e03c132ab529940721e9239a4a456ae974acea"
+  },
+  "nodeGroups": [],
+  "id": "YchXXYornl8ep7Lr",
+  "tags": []
+}
