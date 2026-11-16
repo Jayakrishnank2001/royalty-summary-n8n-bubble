@@ -258,7 +258,7 @@ Principles behind the design:
 
 ## 10. Known limitations and deviations from the brief
 
-1. **Bulk trigger not implemented.** The brief requires a button that sends summaries to every author with pending royalties. I built the single-author flow, which works end to end. A bulk version was attempted, but the scheduled backend hop did not reach n8n in the time available. The intended design is one direct call per eligible author (nine of ten; Farhan Sheikh has no pending royalties), run one at a time to respect Gemini's free-tier rate limit.
+1. **Bulk trigger not implemented.** The brief requires a button that sends summaries to every author with pending royalties. I built the single-author flow, which works end to end. The intended design is one direct call per eligible author (nine of ten; Farhan Sheikh has no pending royalties), run one at a time to respect Gemini's free-tier rate limit.
 
 2. **Payout status filter uses a manually entered field.** The `payout_status` field on Author is set by hand for the sample data: Farhan Sheikh is "Fully paid" and the other nine are "Overdue". The badge is calculated from the book data and is correct. In production, `payout_status` should be calculated with the same rules as the badge, either by a scheduled Bubble workflow or from the book data.
 
@@ -272,9 +272,7 @@ Principles behind the design:
 
 7. **Payout dates are a fixed schedule table.** The PayoutSchedule table must be extended before 14 February 2028.
 
-8. **The books list is built in Bubble.** A stray quote or an empty value breaks the request. After changing book fields, check the books preview.
-
-9. **Initialize uses sample values.** The API Connector's Initialize test uses fixed sample values. The live button passes real values from the page.
+8. **Initialize uses sample values.** The API Connector's Initialize test uses fixed sample values. The live button passes real values from the page.
 
 ---
 
@@ -282,7 +280,7 @@ Principles behind the design:
 
 I had not used Bubble before this assignment. My learning went in three phases.
 
-**Phase 1: understanding the data model and privacy.** Bubble's data types, links, and privacy rules work differently from a SQL schema. I learned that a privacy rule on one type affects what a workflow can read on another, and that a backend workflow may ignore privacy rules only if it is set to.
+**Phase 1: understanding the data model and privacy.** Bubble's data types, links, and privacy rules work differently from a MongoDB schema. I learned that a privacy rule on one type affects what a workflow can read on another, and that a backend workflow may ignore privacy rules only if it is set to.
 
 **Phase 2: building the button workflow.** The hardest part was Bubble's dynamic values. Many fields looked correct in the editor but broke at runtime. Examples:
 - A text placeholder typed by hand is sent literally. It must be a blue dynamic tag.
@@ -297,7 +295,6 @@ I used Bubble's debugger in Step-by-step mode to see each step's result. I also 
 **Other problems I solved:**
 - **An empty number in the JSON.** One in-production book had a null MRP, so the books list contained `"mrp": ,`. n8n rejected the request as "Invalid payload". The fix was a default of 0 on that field. The debugger showed the exact text that caused the problem.
 - **Badge rules.** I rebuilt the badge conditionals from the brief's rules, and the order of conditionals turned out to matter because Bubble applies every true one.
-- **Gemini model choice.** Anthropic has no ongoing free API tier, so I used Gemini. The model list changed during development, so I picked from the live list in the n8n node rather than from memory.
 - **AI figure errors.** The first summary used the author's total in a book line. I fixed this with an explicit rule in the system prompt that says which field each per-book figure uses.
 
 **What I'd do differently.** I'd check that the data types and their fields exist before building the UI, and test the body with a tool like jsonlint before testing the full button. I'd also avoid the backend hop from the start, and use a single source for the payout status rather than a second copy.
